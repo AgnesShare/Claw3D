@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'unsafe-inline'; font-src data: blob:; img-src data: blob:; media-src 'self' data: blob:; connect-src 'self' data: blob:; frame-src 'self' blob:; worker-src blob:; base-uri 'none'; form-action 'none'">
+<meta name="edition" content="standalone">
+<title>Claw3D · Booonana Office</title>
+<style>/*CSS*/</style>
+</head>
+<body>
+<header>
+<div class="brand"><svg viewBox="0 0 32 32" width="31" height="31" fill="none" aria-hidden="true"><path fill="#ffd957" d="M4 17Q16 25 23 6L21 2L26 1L27 7C34 28 11 36 2 18Z"/><path d="M6 20Q19 29 26 10" stroke="#20221d" stroke-width="1.6"/></svg><span>BOOONANA</span></div>
+<nav><button id="officeTab">3D 办公室</button><button id="deskTab">总管家工作台</button><button id="peopleTab">员工团队</button><button id="salesTab">商务</button><button id="videoTab">剪辑</button></nav><select id="roomPicker" aria-label="切换办公室"></select>
+<button class="api" id="apiTab">API 未连接</button>
+</header>
+<iframe title="Claw3D 3D Office" id="office" allow="fullscreen"></iframe>
+<div id="tip">向员工发送 <strong>/coo 下周 5 组槟城 SME 社媒内容</strong> 创建简报 <button id="dismiss" aria-label="关闭提示">×</button></div>
+<div id="desk" hidden>
+ <aside><div class="cap">WORKSPACE</div><div id="side"></div><div class="foot" id="storage"></div></aside>
+ <main id="panel"></main>
+</div>
+<output id="toast" hidden role="status"></output>
+<script type="text/plain" id="bundle">OFFICE_DATA</script>
+<script type="module">/*APP*/</script>
+</body>
+</html>

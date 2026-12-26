@@ -1,0 +1,205 @@
+let leadFocus='',leadFilter='all',salesMode='list'
+const openDesk=k=>{page=k;showOffice(false)}
+$('#salesTab').onclick=()=>{leadFocus='';salesMode='list';openDesk('sales')}
+$('#videoTab').onclick=()=>openDesk('video')
+const sectorOptions=()=>Object.keys(sectors).map(n=>'<option>'+n+'</option>').join('')
+function employeeWork(r){
+  if(salesRoles.includes(r.id)){
+    const leads=state.leads||[]
+    const recent=leads.flatMap(l=>l.history.filter(x=>x.role===r.id).map(x=>({...x,name:l.name}))).sort((a,b)=>b.at.localeCompare(a.at))
+    return {page:'sales',title:'CRM · '+leads.length+' 条线索 · 今日待办 '+salesDue(state).length,count:recent.length,
+      recent:recent.slice(0,6).map(x=>`<p class="sub">${when(x.at)}　${h(x.name)} · ${h(x.text)}</p>`).join('')}
+  }
+  if(r.id==='video-editor'){
+    const clips=state.clips||[]
+    return {page:'video',title:'剪辑台 · '+clips.length+' 条成片',count:clips.length,
+      recent:clips.slice(0,6).map(c=>`<p class="sub">${when(c.at)}　${c.duration} 秒 · ${c.width} × ${c.height}</p>`).join('')}
+  }
+  return {count:0,recent:''}
+}
+function leadForm(){
+  const locked=!api.configured||api.used>=api.cap
+  return `<button class="link" data-sales="back">← 返回客户列表</button>
+    ${title('LEAD HUNTER','添加潜在客户','建议先用已授权的商家资料。只录入公开业务信息，请勿粘贴个人隐私或密钥。')}
+    <form class="box opform" id="singleLead">
+      <h2>录入商家</h2>
+      <div class="opgrid"><label>商家名称<input required maxlength="80" name="name" placeholder="输入商家全名"></label>
+      <label>来源或公开网址<input required maxlength="500" name="source" placeholder="商家官网或授权来源"></label>
+      <label>所在地区<input required maxlength="48" name="area" value="槟城"></label>
+      <label>行业<select name="industry">${sectorOptions()}</select></label></div>
+      <label>业务备注<input maxlength="180" name="note" placeholder="已核实的服务特色或营销需求"></label>
+      <button class="yellow">录入并分配任务</button>
+    </form>
+    <form class="box opform" id="batchLead"><h2>批量导入 · 免费</h2>
+      <p class="sub">从表格复制，每行一家，按商家、地区、行业、来源、备注五列粘贴。支持制表符或竖线，备注可留空，每次最多 30 家。同名同地区自动去重。</p>
+      <p class="sub">行业可填 ${Object.keys(sectors).join('、')}</p>
+      <textarea required name="rows" rows="4" maxlength="15000" placeholder="商家 | 槟城 | 餐饮 | 来源网址 | 备注"></textarea>
+      <button class="primary">导入名单并初筛</button>
+    </form>
+    <form class="box opform" id="searchLead">
+      <div class="row spread"><h2>搜索公开商家</h2><span class="badge pending">OpenAI · 另行计费</span></div>
+      <p class="sub">只发送地区和行业，最多一次搜索，返回至多 5 条带链接的候选。搜索结果可能不准，请逐一核对地区、商家与出处。无有效来源则不导入。</p>
+      <div class="opgrid"><label>地区<input name="area" value="Penang" required maxlength="40"></label><label>目标行业<select name="industry">${sectorOptions()}</select></label></div>
+      <button class="primary" ${locked?'disabled':''}>${!api.configured?'OpenAI 未连接':locked?'今日限额已用完':'确认搜索费用…'}</button>
+    </form>`
+}
+function leadDetail(l){
+  const url=safeSource(l.source)
+  const review=`<form class="box opform" id="approveLead"><div class="row spread"><h2>${l.round?'跟进话术':'开发话术'}</h2><span class="badge pending">待你审核</span></div>
+      <p class="sub">根据业务分类生成的本地草稿。核实意愿与许可，按实际需求改写。若客户拒绝联系，请直接标记「禁止联系」。</p>
+      <textarea name="draft" required maxlength="550" rows="4">${h(l.draft)}</textarea>
+      <label>获授权的渠道和依据<input name="channel" required maxlength="72" placeholder="记录授权来源，勿填写私人号码"></label>
+      <label class="checked"><input name="authorized" type="checkbox" required>已核对商家、联系许可及这一次的内容</label>
+      <button class="yellow">批准本次话术</button><small>仅保存审批，不会对外发送。</small></form>`
+  return `<button class="link" data-sales="back">← 返回客户列表</button>
+    <div class="row spread"><div>${title('CRM　/　'+l.tier+'　·　'+l.score+' 分',h(l.name),h(l.area)+'　·　'+h(l.industry))}</div>
+    <span class="badge pending">${salesStages[l.stage]}${l.next?' · '+l.next:''}</span></div>
+    <section class="box"><h2>商家档案</h2>
+    <p>${l.origin==='search'?'来自 OpenAI 公开搜索，请核实':'自行录入'}　${url?`<a target="_blank" rel="noreferrer noopener" href="${h(url)}">${h(l.source)} ↗</a>`:h(l.source)}</p>
+    <p>${h(l.note)||'暂无业务备注'}</p>
+    <p class="sub">${l.factors.map(([k,n])=>k+' +'+n).join('　')}。分数代表资料匹配度，不能预测成交。</p>
+    <div class="line"><strong>待核实的营销方向</strong><p>${l.check}是否容易被新顾客找到？</p>
+    <p><strong>服务建议</strong>　${l.offer}。先确认目标与预算，再拟定范围与报价。</p></div>
+    ${l.meeting?'<p>登记咨询时间　'+h(l.meeting)+' MYT</p>':''}</section>
+    ${openLead(l)?`${l.approval?`<section class="box opform"><h2>单次已审核 · 未自动发送</h2><p>${h(l.approval.channel)}</p>
+      <textarea id="approvedText" readonly rows="4">${h(l.approval.draft)}</textarea>
+      <div class="row"><button data-sales="copyApproved">复制话术</button><button class="primary" data-sales="contact">登记已手动联系</button></div></section>`:review}
+      <section class="box opform"><h2>回复与跟进</h2>
+      <form id="replyLead" class="row"><input required name="message" maxlength="300" placeholder="填写已收到的客户回复摘要"><button>记录回复</button></form>
+      <form id="agendaLead" class="opgrid">
+      <label>跟进日期 · MYT<input name="next" required type="date" min="${localDay()}" value="${l.next<localDay()?localDay():l.next}"></label>
+      <label>已约咨询时间 · 选填<input name="time" type="time"></label>
+      <button>保存跟进安排</button></form>
+      <p class="sub">填写时间即登记双方已确认的咨询。只在站内提醒，不会向客户发通知。首次联系后 3 天跟进，往后每次 7 天。</p>
+      <div class="row line"><button data-sales="won">标记成交</button><button data-sales="closed">关闭商机</button><button data-sales="blocked" class="warn">禁止联系</button></div></section>`:''}
+    <section class="box"><h2>执行与审批记录</h2>${l.history.map(x=>`<div class="line"><small>${when(x.at)}　${h(roleName(x.role))}</small><p>${h(x.text)}</p></div>`).join('')}</section>`
+}
+function salesPage(){
+  const all=state.leads||[],due=salesDue(state),lead=all.find(l=>l.id===leadFocus)
+  if(lead)return leadDetail(lead)
+  if(salesMode==='add')return leadForm()
+  const sets={all:['全部',all],due:['今日及逾期',due],new:['待核实',all.filter(l=>l.stage==='new')],active:['洽谈中',all.filter(l=>openLead(l)&&l.stage!=='new')],done:['已结束',all.filter(l=>!openLead(l))]}
+  const q=state.searches?.[0]
+  const shown=[...sets[leadFilter][1]]
+  if(leadFilter!=='due')shown.sort((a,b)=>b.score-a.score)
+  return `<div class="row spread"><div>${title('BUSINESS DEVELOPMENT','商务与 CRM','商家初筛、开发话术与跟进 · 马来西亚时间')}</div>
+    <div class="row"><button data-sales="csv" ${all.length?'':'disabled'}>导出 CSV</button><button data-sales="add" class="yellow">＋ 获取线索</button></div></div>
+    <div class="salesCrew">${salesRoles.map(id=>{
+      const r=directory(state).find(a=>a.id===id)
+      return `<button data-action="talk" data-id="${id}" ${state.disabled.includes(id)?'disabled':''}><img alt="" src="${picture(r)}"><span>${h(r.name)}${state.disabled.includes(id)?' · 已停用':''}</span></button>`
+    }).join('')}</div>
+    <p class="sub">录入名单后自动去重、评分、生成开发草稿和服务建议。打开商家卡片审批或记录回复。所有对外操作由你手动完成。</p>
+    ${q?`<p class="sub">最近一次搜索 · ${when(q.reserved)}　${h(q.area)} / ${h(q.industry)}　${q.status==='calling'?'执行中':q.error?h(q.error):'新增 '+q.added+' 家'}</p>`:''}
+    <div class="categories">${Object.entries(sets).map(([k,[v,ls]])=>`<button data-sales="filter" data-filter="${k}" aria-pressed="${k===leadFilter}">${v}　${ls.length}</button>`).join('')}</div>
+    ${shown.length?shown.map(l=>`<button class="job" data-sales="detail" data-id="${l.id}"><span><span class="badge ${l.tier==='A'?'accepted':''}">${l.tier} · ${l.score}</span>　${h(l.name)}<small>${h(l.area)}　·　${h(l.industry)}　·　${salesStages[l.stage]}</small></span><span class="badge ${openLead(l)&&l.next<=localDay()?'pending':''}">${l.next||'查看'} ↗</span></button>`).join(''):
+      `<section class="box"><h2>${all.length?'这组暂时没有待办':'从第一条商机开始'}</h2><p>可导入已有商家资料，也可以确认费用后用 OpenAI 搜索公开商家。</p><button class="primary block" data-sales="add">添加商家或批量导入</button></section>`}`
+}
+function videoPage(){
+  const available=api.ffmpeg&&!state.disabled.includes('video-editor')
+  return `${title('CONTENT STUDIO　/　VIDEO','视频剪辑台','上传有权使用的原片，按秒截取并居中裁切。FFmpeg 在私人云机处理，不调用 OpenAI。')}
+    <form class="box opform" id="cutForm">
+    <div class="row spread"><h2>制作短片</h2><button type="button" class="link" data-action="talk" data-id="video-editor">咨询剪辑师 ↗</button></div>
+    <label>MP4、MOV 或 WebM · 最大 64 MB<input type="file" name="video" accept=".mp4,.mov,.webm" required></label>
+    <video class="clip" id="rawClip" controls hidden playsinline></video>
+    <div class="opgrid"><label>开始秒数<input type="number" name="start" value="0" min="0" step="0.1" required></label>
+    <label>结束秒数<input type="number" name="end" value="15" min="1" step="0.1" required></label>
+    <label>目标画幅<select name="shape"><option value="portrait">9∶16　竖屏短片</option><option value="square">1∶1　方形</option><option value="wide">16∶9　横屏</option></select></label>
+    <label>全程字幕 · 选填<input name="caption" maxlength="24" placeholder="最多 24 字"></label></div>
+    <label class="checked"><input type="checkbox" name="mute">去掉原声</label>
+    <label class="checked"><input type="checkbox" name="rights" required>我有权使用和剪辑这段素材</label>
+    <p class="sub">截取 1 至 60 秒，画面自动淡入淡出。处理后移除临时原片，保留 MP4 成片。请自行核对画面和使用授权。</p>
+    <button class="yellow" ${available?'':'disabled'}>${available?'生成 MP4':api.ffmpeg?'请先启用视频剪辑师':'FFmpeg 未连接'}</button>
+    <p id="editResult" role="status"></p></form>
+    <h2 class="block">已保存的成片</h2>
+    <div class="grid">${(state.clips||[]).map(c=>`<section class="box"><h3>${h(c.caption)||'短片'} · ${c.duration.toFixed(1)} 秒</h3>
+    <small>${when(c.at)}　${c.width} × ${c.height}</small>
+    <video class="clip" preload="none" controls playsinline src="/clips/${c.id}.mp4"></video>
+    <a download="Booonana-${c.id}.mp4" href="/clips/${c.id}.mp4">下载 MP4 ↓</a></section>`).join('')||'<p class="sub">暂无成片。</p>'}</div>`
+}
+
+$('#desk').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-sales]')
+  if(!b)return
+  const {sales:op,filter,id}=b.dataset
+  if(op==='csv')return download('Booonana-CRM-'+localDay()+'.csv',leadCsv(state),'text/csv;charset=utf-8')
+  if(op==='copyApproved'){
+    const box=$('#approvedText')
+    box.select()
+    try{await navigator.clipboard.writeText(box.value);toast('已复制，尚未发送')}
+    catch{toast('请手动复制选中的话术')}
+    return
+  }
+  if(op==='contact'){
+    if(confirm('你已通过授权渠道亲自发出这份话术？确认后将记录联系并安排下次跟进。'))act({type:'crm',id:leadFocus,op,sent:true})
+    return
+  }
+  if(['won','closed','blocked'].includes(op)){
+    if(confirm('确认标记为「'+salesStages[op]+'」并停止后续提醒？'))act({type:'crm',id:leadFocus,op})
+    return
+  }
+  if(op==='detail')leadFocus=id
+  if(op==='back'){salesMode='list';leadFocus=''}
+  if(op==='filter')leadFilter=filter
+  if(op==='add')salesMode='add'
+  render()
+})
+let originalClipUrl=''
+function clearClipUrl(){
+  if(originalClipUrl)URL.revokeObjectURL(originalClipUrl)
+  originalClipUrl=''
+}
+$('#desk').addEventListener('change',e=>{
+  if(e.target.name!=='video')return
+  clearClipUrl()
+  const movie=e.target.files[0],player=$('#rawClip')
+  player.hidden=true
+  if(!movie)return
+  if(movie.size>64*1024*1024){toast('文件超过 64 MB');e.target.value='';return}
+  originalClipUrl=URL.createObjectURL(movie)
+  player.hidden=false
+  player.onloadedmetadata=()=>{
+    if(Number.isFinite(player.duration))e.target.form.elements.end.value=Math.min(15,Math.floor(player.duration*10)/10)
+  }
+  player.src=originalClipUrl
+})
+async function submitClip(form,data){
+  if(busy)return
+  const opts={rev:state.rev,rights:!!data.rights,caption:data.caption.trim(),shape:data.shape,start:Number(data.start),end:Number(data.end),mute:!!data.mute}
+  if(opts.end-opts.start>60||opts.end-opts.start<1){toast('截取时长须为 1 至 60 秒');return}
+  const info=form.querySelector('#editResult'),btn=form.querySelector('button.yellow')
+  busy=true;btn.disabled=true
+  info.textContent='正在上传和剪辑，请保留此页…'
+  try{
+    const response=await fetch('/edit',{method:'POST',headers:{'x-office':'1','x-clip':encodeURIComponent(JSON.stringify(opts)),'content-type':'application/octet-stream'},body:data.video})
+    const result=await response.json()
+    if(!response.ok)throw Error(result.error)
+    state=result.state;api=result.api
+    if(page==='video')render()
+    toast('剪辑完成，可在剪辑台预览或下载 MP4')
+  }catch(e){info.textContent=e.message;toast('剪辑未完成，请检查文件及时间范围')}
+  finally{busy=false;btn.disabled=false}
+}
+$('#desk').addEventListener('submit',e=>{
+  const form=e.target
+  if(!['singleLead','batchLead','searchLead','approveLead','replyLead','agendaLead','cutForm'].includes(form.id))return
+  e.preventDefault()
+  const data=Object.fromEntries(new FormData(form))
+  const record={type:'crm',id:leadFocus}
+  switch(form.id){
+    case 'singleLead':return act({type:'leads',rows:[data]})
+    case 'batchLead':{
+      const lines=data.rows.trim().split(/\r?\n/).filter(l=>l.trim()).map(l=>l.split(/\t|\||｜/).map(cell=>cell.trim()))
+      if(lines.some(r=>r.length<4||r.length>5)){toast('每行请填写 4 或 5 列');return}
+      const rows=lines.map(([name,area,industry,source,note])=>({name,area,industry,source,note}))
+      return act({type:'leads',rows})
+    }
+    case 'searchLead':
+      if(confirm('确认把地区及行业发往 OpenAI 搜索公开商家？占用今天一次额度，最多输出 700 token，另收搜索工具费用。不会联系商家。'))
+        act({type:'search',...data,requestId:crypto.randomUUID(),confirm:true})
+      break
+    case 'approveLead':return act({...record,...data,authorized:!!data.authorized,op:'approve'})
+    case 'replyLead':return act({...record,...data,op:'reply'})
+    case 'agendaLead':return act({...record,...data,op:data.time?'meeting':'schedule'})
+    case 'cutForm':return submitClip(form,data)
+  }
+})

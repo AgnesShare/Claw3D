@@ -1,0 +1,10 @@
+import {mkdirSync, readFileSync,writeFileSync} from 'node:fs'
+const read=path=>readFileSync(path,'utf8')
+const code='const portraits='+read('office/portraits.json')+';\n'+['src/profiles.mjs','src/directory.mjs','src/sales.mjs','src/agents.mjs','web/app.mjs','web/staff.mjs','web/team.mjs','web/operations.mjs','web/views.mjs'].map(path=>read(path).replace(/^(?:import |export \{).*?from '\.\/[^']+'$/gm,'')).join('\n')
+const html=read('web/site.html')
+  .replace('/*CSS*/',()=>read('web/site.css'))
+  .replace('/*APP*/',()=>code)
+  .replace('OFFICE_DATA',()=>readFileSync('office/office.html').toString('base64'))
+mkdirSync('dist',{recursive:true})
+writeFileSync('dist/Claw3D-Live.html',html)
+console.log('Claw3D-Live.html',Buffer.byteLength(html),'bytes')

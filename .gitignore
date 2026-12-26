@@ -1,0 +1,10 @@
+.private/
+node_modules/
+.env*
+*.sqlite*
+
+dist/
+*.mp4
+*.webm
+*.mov
+*.log
