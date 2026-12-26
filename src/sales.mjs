@@ -42,6 +42,7 @@ function traceLead(l,at,role,text){
 function makeDraft(l){
   const topic=sectors[l.industry][0]
   if(l.stage==='replied'||l.stage==='meeting')return '您好，'+l.name+' 团队，谢谢回复！我们可以围绕'+topic+'整理一份内容大纲，请问您目前最想解决哪方面的需求？'
+  if(l.round&&l.sequence?.followups[l.round-1])return l.sequence.followups[l.round-1]
   if(l.round)return '您好，'+l.name+' 团队，想跟进上次关于'+topic+'的建议。需要我整理一个简短的内容方向给您参考吗？如不方便，我就不再打扰。'
   return '您好，'+l.name+' 团队！我是 Booonana 的团队成员。想和贵店聊聊如何让'+l.area+'的顾客更容易了解'+topic+'。我们可以先提供「'+l.offer+'」的内容思路，有兴趣了解吗？如不需要，请告诉我。'
 }
@@ -69,7 +70,16 @@ export function addLeads(s,rows,at,origin='import'){
     const lead={id:crypto.randomUUID(),name,area,industry,source,note,origin,score,factors,check,offer,
       tier:score>=80?'A':score>=50?'B':'C',round:0,stage:'new',next:localDay(at),history:[]}
     lead.draft=makeDraft(lead)
-    for(const [i,text] of ['收录商家及来源','初筛 '+score+' 分','起草首次开发话术','建立记录，等待核实','建议方案 · '+offer].entries())
+    if(origin==='import'&&r.sequence){
+      const x=r.sequence
+      requireThat(Array.isArray(x.followups)&&x.followups.length===2,'需要两条跟进草稿')
+      lead.check=saleText(x.check,150,true)
+      lead.offer=saleText(x.offer,240,true)
+      lead.sequence={first:saleText(x.first,550,true),onReply:saleText(x.onReply,240,true),
+        followups:x.followups.map(t=>saleText(t,550,true))}
+      lead.draft=lead.sequence.first
+    }
+    for(const [i,text] of ['收录商家及来源','初筛 '+score+' 分','起草首次开发话术','建立记录，等待核实','建议方案 · '+lead.offer].entries())
       traceLead(lead,at,salesRoles[i],text)
     added.push(lead)
   }
@@ -101,6 +111,12 @@ export function updateLead(s,event,at){
     requireThat(l.approval&&event.sent===true,'需要先审核并确认你已手动联系')
     traceLead(l,at,'owner','登记已手动联系 · '+l.approval.channel)
     l.stage='contacted';l.round++
+    if(l.sequence&&l.round>l.sequence.followups.length){
+      delete l.approval
+      l.stage='closed';l.next=''
+      traceLead(l,at,'sales-crm','两次跟进登记完成，停止提醒')
+      return
+    }
     l.next=localDay(at,l.round===1?3:7)
     delete l.approval
     l.draft=makeDraft(l)

@@ -33,7 +33,7 @@ async function sync(event){
     }
     state=current
   }else{
-    const response=await fetch(event?'/event':'/state',event?{method:'POST',headers:{'content-type':'application/json','x-office':'1'},body:JSON.stringify({...event,rev:state.rev})}:{cache:'no-store'})
+    const response=await fetch(event?.type==='editPlan'?'/edit-plan':event?'/event':'/state',event?{method:'POST',headers:{'content-type':'application/json','x-office':'1'},body:JSON.stringify({...event,rev:state.rev})}:{cache:'no-store'})
     if(response.status===401){location.reload();throw Error('登录已过期')}
     const result=await response.json()
     if(!response.ok)throw Error(result.error)

@@ -1,0 +1,24 @@
+{
+  "name": "Booonana Office",
+  "build": { "dockerfile": "Dockerfile" },
+  "remoteUser": "node",
+  "forwardPorts": [3000],
+  "portsAttributes": {
+    "3000": {
+      "label": "Booonana Office",
+      "onAutoForward": "openBrowser",
+      "protocol": "http"
+    }
+  },
+  "otherPortsAttributes": { "onAutoForward": "ignore" },
+  "secrets": {
+    "BOOONANA_PASSWORD": {
+      "description": "设置你自己的办公室密码，至少 12 个字符。不要使用 GitHub 密码或 API 密钥。留空则从私有工作区 .private/owner-code.txt 查看自动生成的登录码。"
+    },
+    "OPENAI_API_KEY": {
+      "description": "可选。只在此私密字段输入你的 OpenAI 项目密钥，生成或搜索前还会单独确认费用。",
+      "documentationUrl": "https://platform.openai.com/api-keys"
+    }
+  },
+  "postStartCommand": "bash .devcontainer/start.sh"
+}

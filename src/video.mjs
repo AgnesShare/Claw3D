@@ -38,7 +38,7 @@ export async function cutClip(dir,req,settings){
     requireThat(video&&video.width>0&&video.height>0&&video.width*video.height<=4096*2160&&video.width/video.height<=4&&video.height/video.width<=4,'需要常规画幅、不超过 4K 的视频')
     requireThat(end<=Number(info.format.duration)+0.05,'结束位置超过原片时长')
     const [w,h]=shapes[shape]
-    const filters=['fps=25','scale='+w+':'+h+':force_original_aspect_ratio=increase:force_divisible_by=2','crop='+w+':'+h,'setsar=1']
+    const filters=['fps=25:start_time=0','scale='+w+':'+h+':force_original_aspect_ratio=increase:force_divisible_by=2','crop='+w+':'+h,'setsar=1']
     if(caption){
       await writeFile(join(cwd,'caption.txt'),caption,{mode:0o600})
       filters.push('drawtext=font=Noto Sans CJK SC:textfile=caption.txt:expansion=none:fontsize='+Math.min(48,Math.floor(w*.86/Array.from(caption).length))+':fontcolor=white:box=1:boxcolor=black@0.58:boxborderw=12:x=(w-tw)/2:y=h*0.78')

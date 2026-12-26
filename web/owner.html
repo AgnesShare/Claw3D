@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Booonana Office · 私人登录</title>
+<style>
+*{box-sizing:border-box}body{margin:0;display:grid;place-items:center;min-height:100dvh;background:#f4f5ee;color:#192a23;font:15px/1.65 system-ui,"Noto Sans CJK SC",sans-serif}
+main{background:#fff;border:1px solid #dde2d6;border-radius:24px;padding:34px;width:min(418px,92vw);box-shadow:0 16px 65px #293b2412}
+header{display:flex;align-items:center;gap:9px;font-size:16px;font-weight:800;letter-spacing:.06em}small{margin-left:auto;background:#ecf2e8;color:#345943;font-size:12px;padding:3px 10px;border-radius:14px}
+h1{font-size:28px;line-height:1.25;margin:35px 0 12px}p{color:#59665e;font-size:14px;overflow-wrap:anywhere;margin:0 0 23px}code{font-size:13px;color:#234d39}
+label{font-weight:600}button,input{font:inherit;border-radius:11px;width:100%;padding:12px 14px;margin-top:7px}input{border:1px solid #c8d0c8}input:focus{outline:2px solid #927500}button{background:#ffdb5b;color:#192a23;font-weight:700;border:0;cursor:pointer}button:hover{background:#f5cd38}footer{font-size:12px;text-align:center;margin-top:18px;color:#54615a}div{color:#a33728;font-size:14px;margin:8px 0}
+</style></head>
+<body><main>
+<header><svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true"><path fill="#ffd957" stroke="#26362e" d="M4 17Q16 25 23 6L21 2L26 1L27 7C34 28 11 36 2 18Z"/><path fill="none" stroke="#26362e" d="M6 20Q19 29 26 10"/></svg> BOOONANA <small>私人空间</small></header>
+<h1>登录 Booonana Office</h1><p><!--HELP--></p>
+<form method="post" action="/login">
+<label>办公室密码或登录码<input type="password" autocomplete="current-password" name="password" required maxlength="512" autofocus></label>
+<div role="alert"><!--ERROR--></div>
+<button>进入办公室　→</button>
+</form><footer>请勿在此输入 GitHub 密码或 OpenAI API Key。</footer>
+</main></body></html>

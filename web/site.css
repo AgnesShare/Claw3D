@@ -65,3 +65,11 @@ input,textarea,select{border:1px solid #cdd1c9;background:white;border-radius:9p
 @media(max-width:1110px){header{gap:10px;padding:0 10px}header .brand span{display:none}header nav button{padding:8px 10px}}
 @media(max-width:800px){#roomPicker{background:#303832ed;position:absolute;top:62px;right:8px;z-index:3;font-size:11px}nav{overflow-x:auto}nav button{flex-shrink:0}header .api{flex-shrink:0}}
 @media(max-width:580px){header{padding:0 5px;gap:4px}.brand{display:none}header nav button{padding:8px 5px;font-size:12px}header .api{font-size:11px;padding:4px 2px}.api:before{margin-right:3px}.opgrid{grid-template-columns:1fr}.salesCrew{grid-template-columns:repeat(3,1fr)}.salesCrew button{font-size:12px}.salesCrew img{width:45px}.salesCrew span{overflow-wrap:normal}button.job{padding:12px}.opform{padding:15px;grid-template-columns:minmax(0,1fr)}}
+
+.editCoach{display:grid;gap:12px;padding:18px;border:1px solid #e0dfc7;border-radius:14px;background:#fbfaf2}
+.editCoach img{object-fit:contain;background:#ffed9c;border-radius:50%}
+.editCoach p{margin:0}
+.editCoach #proposal{padding:14px;border-radius:12px;background:#fff6cd}
+.editCoach #planStatus:empty{display:none}
+.editCoach button{margin:0}
+#takePlan{margin-top:10px}

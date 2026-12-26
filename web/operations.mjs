@@ -58,9 +58,10 @@ function leadDetail(l){
     <p>${l.origin==='search'?'来自 OpenAI 公开搜索，请核实':'自行录入'}　${url?`<a target="_blank" rel="noreferrer noopener" href="${h(url)}">${h(l.source)} ↗</a>`:h(l.source)}</p>
     <p>${h(l.note)||'暂无业务备注'}</p>
     <p class="sub">${l.factors.map(([k,n])=>k+' +'+n).join('　')}。分数代表资料匹配度，不能预测成交。</p>
-    <div class="line"><strong>待核实的营销方向</strong><p>${l.check}是否容易被新顾客找到？</p>
-    <p><strong>服务建议</strong>　${l.offer}。先确认目标与预算，再拟定范围与报价。</p></div>
+    <div class="line"><strong>待核实的营销方向</strong><p>${h(l.check)}是否容易被新顾客找到？</p>
+    <p><strong>服务建议</strong>　${h(l.offer)}。先确认目标与预算，再拟定范围与报价。</p></div>
     ${l.meeting?'<p>登记咨询时间　'+h(l.meeting)+' MYT</p>':''}</section>
+    ${l.sequence?'<section class="box"><h2>跟进计划</h2><p class="sub">首发后第 3 和第 10 天跟进，各次均需人工审批。若收到回复即暂停，对方拒绝时停止联系。</p>'+l.sequence.followups.map((t,i)=>'<div class="line"><strong>第 '+(i?10:3)+' 天</strong><p>'+h(t)+'</p></div>').join('')+'<p class="line">如有兴趣　'+h(l.sequence.onReply)+'</p></section>':''}
     ${openLead(l)?`${l.approval?`<section class="box opform"><h2>单次已审核 · 未自动发送</h2><p>${h(l.approval.channel)}</p>
       <textarea id="approvedText" readonly rows="4">${h(l.approval.draft)}</textarea>
       <div class="row"><button data-sales="copyApproved">复制话术</button><button class="primary" data-sales="contact">登记已手动联系</button></div></section>`:review}
@@ -83,7 +84,7 @@ function salesPage(){
   const shown=[...sets[leadFilter][1]]
   if(leadFilter!=='due')shown.sort((a,b)=>b.score-a.score)
   return `<div class="row spread"><div>${title('BUSINESS DEVELOPMENT','商务与 CRM','商家初筛、开发话术与跟进 · 马来西亚时间')}</div>
-    <div class="row"><button data-sales="csv" ${all.length?'':'disabled'}>导出 CSV</button><button data-sales="add" class="yellow">＋ 获取线索</button></div></div>
+    <div class="row"><input type="file" id="privateLeads" accept=".json" hidden><button data-sales="restore">导入审核稿</button><button data-sales="csv" ${all.length?'':'disabled'}>导出 CSV</button><button data-sales="add" class="yellow">＋ 获取线索</button></div></div>
     <div class="salesCrew">${salesRoles.map(id=>{
       const r=directory(state).find(a=>a.id===id)
       return `<button data-action="talk" data-id="${id}" ${state.disabled.includes(id)?'disabled':''}><img alt="" src="${picture(r)}"><span>${h(r.name)}${state.disabled.includes(id)?' · 已停用':''}</span></button>`
@@ -96,7 +97,7 @@ function salesPage(){
 }
 function videoPage(){
   const available=api.ffmpeg&&!state.disabled.includes('video-editor')
-  return `${title('CONTENT STUDIO　/　VIDEO','视频剪辑台','上传有权使用的原片，按秒截取并居中裁切。FFmpeg 在私人云机处理，不调用 OpenAI。')}
+  return `${title('CONTENT STUDIO　/　VIDEO','视频剪辑台','上传有权使用的原片，按秒截取并居中裁切。手动剪辑使用 FFmpeg。只有确认后才会请 AI 提供剪辑方案。')}
     <form class="box opform" id="cutForm">
     <div class="row spread"><h2>制作短片</h2><button type="button" class="link" data-action="talk" data-id="video-editor">咨询剪辑师 ↗</button></div>
     <label>MP4、MOV 或 WebM · 最大 64 MB<input type="file" name="video" accept=".mp4,.mov,.webm" required></label>
@@ -107,6 +108,7 @@ function videoPage(){
     <label>全程字幕 · 选填<input name="caption" maxlength="24" placeholder="最多 24 字"></label></div>
     <label class="checked"><input type="checkbox" name="mute">去掉原声</label>
     <label class="checked"><input type="checkbox" name="rights" required>我有权使用和剪辑这段素材</label>
+    ${planPanel()}
     <p class="sub">截取 1 至 60 秒，画面自动淡入淡出。处理后移除临时原片，保留 MP4 成片。请自行核对画面和使用授权。</p>
     <button class="yellow" ${available?'':'disabled'}>${available?'生成 MP4':api.ffmpeg?'请先启用视频剪辑师':'FFmpeg 未连接'}</button>
     <p id="editResult" role="status"></p></form>
@@ -121,6 +123,7 @@ $('#desk').addEventListener('click',async e=>{
   const b=e.target.closest('[data-sales]')
   if(!b)return
   const {sales:op,filter,id}=b.dataset
+  if(op==='restore'){ $('#privateLeads').click(); return }
   if(op==='csv')return download('Booonana-CRM-'+localDay()+'.csv',leadCsv(state),'text/csv;charset=utf-8')
   if(op==='copyApproved'){
     const box=$('#approvedText')
@@ -151,6 +154,7 @@ function clearClipUrl(){
 $('#desk').addEventListener('change',e=>{
   if(e.target.name!=='video')return
   clearClipUrl()
+  $('#proposal').hidden=true;$('#planStatus').textContent=''
   const movie=e.target.files[0],player=$('#rawClip')
   player.hidden=true
   if(!movie)return
@@ -158,7 +162,7 @@ $('#desk').addEventListener('change',e=>{
   originalClipUrl=URL.createObjectURL(movie)
   player.hidden=false
   player.onloadedmetadata=()=>{
-    if(Number.isFinite(player.duration))e.target.form.elements.end.value=Math.min(15,Math.floor(player.duration*10)/10)
+    if(Number.isFinite(player.duration)&&e.target.form)e.target.form.elements.end.value=Math.min(15,Math.floor(player.duration*10)/10)
   }
   player.src=originalClipUrl
 })
@@ -202,4 +206,17 @@ $('#desk').addEventListener('submit',e=>{
     case 'agendaLead':return act({...record,...data,op:data.time?'meeting':'schedule'})
     case 'cutForm':return submitClip(form,data)
   }
+})
+
+$('#desk').addEventListener('change',async e=>{
+  if(e.target.id!=='privateLeads')return
+  const file=e.target.files[0]
+  if(!file)return
+  e.target.value=''
+  try{
+    if(file.size>70000)throw Error()
+    const data=JSON.parse(await file.text())
+    if(data.format!=='booonana-leads-v1'||!Array.isArray(data.rows)||!data.rows.length||data.rows.length>30)throw Error()
+    if(confirm('导入 '+data.rows.length+' 份待审核线索？同名同地区会跳过，不会批准或外发。'))await act({type:'leads',rows:data.rows})
+  }catch{toast('请使用 Booonana 的审核稿 JSON 文件。')}
 })

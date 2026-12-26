@@ -9,11 +9,13 @@ function tools(){
   return title('INTEGRATIONS　/　COST','连接与用量','本工作台仅支持 OpenAI。ChatGPT 网页的订阅和 API 账单分开。')+
     `<section class="box"><div class="row spread"><h2>OpenAI API</h2><span class="badge">${api.configured?'已配置 · 按次确认':'未连接'}</span></div>
     <p>${api.configured?'今日已预留 '+api.used+' / '+api.cap+' 次，按马来西亚日期重置。':'当前没有可用的自动调用。可使用 ChatGPT 手动接力或本地模板。'}</p>
+    ${api.configured?'<button class="block" data-action="checkModel">检查 OpenAI 连接</button><p role="status" id="probe" class="sub">只读取模型信息，不生成内容。</p>':''}
     <p class="sub">gpt-4.1-mini · 整批最多一次请求 · 员工单次问答最多 280 个输出 token · 不附历史对话 · 内容批次最多 1,420 个输出 token · 获客搜索最多 700 个输出 token，另有搜索工具费用 · 不自动重试</p>
     <div class="line row spread"><h3>已记录 ${total('input')} 输入 / ${total('output')} 输出</h3><strong>估算 US$ ${total('estimatedUSD').toFixed(5)}</strong></div>
     <p class="sub">按每百万输入 / 输出 US$0.40 / 1.60 估算，未扣缓存折扣。${paid.filter(j=>!j.usage).length} 次缺少回执，不计入估算。公开获客搜索的工具和模型费用不计入此估算。实际费用以 OpenAI 账单为准。手动模式不记录 ChatGPT 网页用量。</p></section>
     <section class="box"><h2>本地剪辑与外部连接</h2><p>FFmpeg · ${api.ffmpeg?'已启用':'未连接'}。OpenAI 搜索需单次授权，权限以实际回执为准。</p><p>未连接的工具包括 Claude、OpenAI 图像生成、Canva、Remotion、Meta、WhatsApp Business、Google Places、Sheets、Calendar、Supabase</p><p class="sub">支持本地 CRM、跟进提醒与导出。无自动发布、外联或外部预约权限。</p></section>
-    <section class="box"><h2>当前工作区</h2><p>${offline?'单文件版，任务保存在本浏览器，移动文件、清理数据或使用无痕窗口可能丢失记录。':'服务器版，任务与员工设置由服务器保管。'}　问候、职责和进度由本地处理。其他问答需启用 API 并逐次确认。原版看板单独保存在浏览器。</p><p class="sub">Claw3D © 2026 Luke The Dev · MIT。原版许可证与第三方声明随办公室内嵌。</p></section>`
+    <section class="box"><h2>当前工作区</h2><p>${offline?'单文件版，任务保存在本浏览器，移动文件、清理数据或使用无痕窗口可能丢失记录。':'服务器版，任务与员工设置由服务器保管。'}　问候、职责和进度由本地处理。其他问答需启用 API 并逐次确认。原版看板单独保存在浏览器。</p><p class="sub">Claw3D © 2026 Luke The Dev · MIT。原版许可证与第三方声明随办公室内嵌。</p>
+    ${$('meta[name=owner]')?'<button class="block" data-action="logout">退出私人办公室</button>':''}</section>`
 }
 function render(){
   clearClipUrl()
@@ -85,6 +87,23 @@ $('#desk').addEventListener('click',async e=>{
     render();return
   }
   switch(action){
+    case 'logout':
+      await fetch('/logout',{method:'POST',redirect:'manual'})
+      location.replace('/')
+      break
+    case 'checkModel':{
+      const out=$('#probe')
+      b.disabled=true
+      out.textContent='正在读取模型信息…'
+      try{
+        const r=await fetch('/check-model',{method:'POST',headers:{'x-office':'1','content-type':'application/json'},body:'{}'})
+        if(r.status===401){location.reload();return}
+        const result=await r.json()
+        out.textContent=r.ok?result.model+' 可读取，生成权限与余额需另行确认。':result.error
+      }catch{out.textContent='无法连接服务器。'}
+      finally{b.disabled=false}
+      break
+    }
     case 'example':$('#brief').value=brief=example;break
     case 'job':selected=id;page='job';render();break
     case 'talk':talkTo(id);break

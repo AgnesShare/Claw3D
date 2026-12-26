@@ -1,3 +1,5 @@
+import {codespaceOrigin,ownerCode,ownerGate} from './owner.mjs'
+import {reservePlan,draftPlan} from './editor.mjs'
 import {DatabaseSync} from 'node:sqlite'
 import {mkdirSync,readFileSync} from 'node:fs'
 import http,{createServer} from 'node:http'
@@ -8,10 +10,11 @@ import {compose,model,calls,cap,reserveConsult,finishConsult,requestOpenAI} from
 import {reserveSearch,finishSearch,discover} from './discovery.mjs'
 import {cutClip,canEdit,serveClip} from './video.mjs'
 
-export function createSite({file=':memory:',key='',enabled=false,send,html='',origin='',mediaDir=''}={}){
+export function createSite({file=':memory:',key='',enabled=false,send=fetch,html='',origin='',mediaDir='',owner=null}={}){
+  const gate=owner?ownerGate(origin,owner):null
   const ffmpeg=!!mediaDir&&canEdit()
   let editing=false
-  const page=html.toString().replace('<meta name="edition" content="standalone">','<meta name="edition" content="server">')
+  const page=html.toString().replace('<meta name="edition" content="standalone">','<meta name="edition" content="server">').replace('<!--OWNER-->',gate?'<meta name="owner" content="private">':'')
   const db=new DatabaseSync(file)
   db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=3000; CREATE TABLE IF NOT EXISTS office (id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, data TEXT NOT NULL)')
   const load=()=>{
@@ -55,8 +58,13 @@ export function createSite({file=':memory:',key='',enabled=false,send,html='',or
     res.setHeader('X-Frame-Options','DENY')
     res.setHeader('Content-Security-Policy',"frame-ancestors 'none'; base-uri 'none'; object-src 'none'")
     const hosts=['localhost:'+server.address().port,'127.0.0.1:'+server.address().port,origin&&new URL(origin).host].filter(Boolean)
-    if(!hosts.includes(req.headers.host) || req.headers['sec-fetch-site']==='cross-site' && req.url!=='/')return json(403,{error:'请从专用网址打开'})
-    if(req.url==='/' && req.method==='GET'){
+    const path=req.url.split('?')[0]
+    if(!hosts.includes(req.headers.host) || req.headers['sec-fetch-site']==='cross-site' && path!=='/')return json(403,{error:'请从专用网址打开'})
+    if(gate){
+      try{if(!await gate(req,res,path))return}
+      catch{return json(400,{error:'登录请求中断'})}
+    }
+    if(path==='/' && (req.method==='GET'||req.method==='HEAD')){
       res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(page);return
     }
     const data=()=>{
@@ -66,10 +74,21 @@ export function createSite({file=':memory:',key='',enabled=false,send,html='',or
     if(req.url==='/state' && req.method==='GET') return json(200,data())
     const clip=req.url.match(/^\/clips\/([0-9a-f-]{36})\.mp4$/)
     if(mediaDir&&clip&&req.method==='GET'&&load().clips?.some(c=>c.id===clip[1]))return serveClip(mediaDir,clip[1],req,res)
-    if(!['/event','/edit'].includes(req.url)||req.method!=='POST') return json(404,{error:'无此页面'})
-    if(!['http://localhost:'+server.address().port,'http://127.0.0.1:'+server.address().port,origin].filter(Boolean).includes(req.headers.origin)
+    if(!['/event','/edit','/check-model','/edit-plan'].includes(req.url)||req.method!=='POST') return json(404,{error:'无此页面'})
+    const origins=gate?[origin]:['http://localhost:'+server.address().port,'http://127.0.0.1:'+server.address().port,origin].filter(Boolean)
+    if(!origins.includes(req.headers.origin)
       || req.headers['content-type']!==(req.url==='/edit'?'application/octet-stream':'application/json') || req.headers['x-office']!=='1')return json(403,{error:'来源不允许'})
     try {
+      if(req.url==='/check-model'){
+        if(!configured)return json(400,{error:'没有启用 OpenAI API'})
+        try{
+          const result=await send('https://api.openai.com/v1/models/'+model,{
+            method:'GET',headers:{Authorization:'Bearer '+key},redirect:'error',signal:AbortSignal.timeout(12000)})
+          if(!result.ok)return json(400,{error:'模型读取失败，OpenAI 返回 HTTP '+result.status})
+          if((await result.json()).id!==model)return json(400,{error:'模型信息不匹配'})
+          return json(200,{model})
+        }catch{return json(502,{error:'未能读取 OpenAI 模型信息'})}
+      }
       if(req.url==='/edit'){
         requireThat(ffmpeg&&!editing,'剪辑服务未启用或已有任务在执行')
         const settings=JSON.parse(decodeURIComponent(req.headers['x-clip']||'{}'))
@@ -87,10 +106,21 @@ export function createSite({file=':memory:',key='',enabled=false,send,html='',or
         }finally{editing=false}
       }
       let body=''
+      const maxChars=req.url==='/edit-plan'?350000:24000
       req.setEncoding('utf8')
-      for await(const chunk of req){body+=chunk;requireThat(body.length<=24000,'输入过长')}
+      for await(const chunk of req){body+=chunk;requireThat(body.length<=maxChars,'输入过长')}
       const event=JSON.parse(body)
       const at=new Date().toISOString()
+      if(req.url==='/edit-plan'){
+        let payload
+        transaction(state=>{
+          requireThat(state.rev===event.rev,'请刷新工作区后重试')
+          payload=reservePlan(state,event,at,configured)
+        })
+        const result=await draftPlan(payload,key,send)
+        transaction(state=>finishConsult(state,event.requestId,result))
+        return json(200,data())
+      }
       if(event.type==='search'){
         let request
         transaction(state=>{
@@ -138,12 +168,14 @@ if(import.meta.url===pathToFileURL(process.argv[1]).href){
   const env=process.env
   if(env.HTTPS_PROXY||env.https_proxy)http.setGlobalProxyFromEnv?.()
   const port=Number(env.PORT||3000)
-  const origin=env.CODEX_PREVIEW_HOST?'https://'+env.CODEX_PREVIEW_HOST:''
+  const codespace=codespaceOrigin(env,port)
+  const origin=codespace||(env.CODEX_PREVIEW_HOST?'https://'+env.CODEX_PREVIEW_HOST:'')
   const host=origin?'0.0.0.0':'127.0.0.1'
   const dir=resolve('.private')
   mkdirSync(dir,{recursive:true,mode:0o700})
-  const site=createSite({file:dir+'/office.sqlite',origin,mediaDir:dir+'/clips',
-    key:env.OPENAI_API_KEY,enabled:env.ENABLE_OPENAI==='1',
+  const owner=codespace?ownerCode(dir,env):null
+  const site=createSite({owner,file:dir+'/office.sqlite',origin,mediaDir:dir+'/clips',
+    key:env.OPENAI_API_KEY,enabled:env.ENABLE_OPENAI==='1'||(!!codespace&&env.ENABLE_OPENAI!=='0'),
     html:readFileSync('dist/Claw3D-Live.html')})
   site.listen(port,host,()=>console.log('Claw3D / Booonana running on '+host+' port '+port))
 }
