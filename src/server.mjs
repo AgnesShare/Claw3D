@@ -7,7 +7,7 @@ import {resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {initial,apply,requireThat,fail,finishApi} from './agents.mjs'
 import {compose,model,calls,cap,reserveConsult,finishConsult,requestOpenAI} from './openai.mjs'
-import {reserveSearch,finishSearch,discover} from './discovery.mjs'
+import {reserveDaily,reserveSearch,finishSearch,discover} from './discovery.mjs'
 import {cutClip,canEdit,serveClip} from './video.mjs'
 
 export function createSite({file=':memory:',key='',enabled=false,send=fetch,html='',origin='',mediaDir='',owner=null}={}){
@@ -160,7 +160,23 @@ export function createSite({file=':memory:',key='',enabled=false,send=fetch,html
       return json(400,{error:e instanceof SyntaxError?'请求格式错误':e.code?'存储失败，请检查数据库':e.message})
     }
   })
-  server.on('close',()=>db.close())
+  let timer,closed=false
+  async function tick(){
+    try{
+      if(!configured||!load().prospectUntil)return
+      let item
+      transaction(s=>{item=reserveDaily(s,new Date().toISOString(),configured)})
+      if(!item)return
+      const result=await discover(item,key,send)
+      if(!closed)transaction(s=>finishSearch(s,item.id,result,new Date().toISOString()))
+    }catch(e){console.warn('Daily search paused:',e.message)}
+  }
+  server.on('listening',()=>{
+    timer=setInterval(tick,60000)
+    timer.unref()
+    tick()
+  })
+  server.on('close',()=>{closed=true;clearInterval(timer);db.close()})
   return server
 }
 if(import.meta.url===pathToFileURL(process.argv[1]).href){

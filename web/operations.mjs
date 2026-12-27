@@ -45,9 +45,14 @@ function leadForm(){
 }
 function leadDetail(l){
   const url=safeSource(l.source)
+  const target=l.destination||{route:'wa',address:''}
+  const approved=l.approval?.route?outreach(l.approval.route,l.approval.address,l.approval.draft):null
   const review=`<form class="box opform" id="approveLead"><div class="row spread"><h2>${l.round?'跟进话术':'开发话术'}</h2><span class="badge pending">待你审核</span></div>
-      <p class="sub">根据业务分类生成的本地草稿。核实意愿与许可，按实际需求改写。若客户拒绝联系，请直接标记「禁止联系」。</p>
+      <p class="sub">草稿仅供参考。核实意愿与许可，按实际需求改写。若客户拒绝联系，请直接标记「禁止联系」。</p>
       <textarea name="draft" required maxlength="550" rows="4">${h(l.draft)}</textarea>
+      <div class="opgrid"><label>联系渠道<select name="route" id="pickRoute">${Object.entries(routes).map(([key,name])=>`<option value="${key}" ${target.route===key?'selected':''}>${name}</option>`).join('')}</select></label>
+      <label>商家收件地址<input name="address" required maxlength="128" value="${h(target.address)}" placeholder="国际号码、账号名或邮箱"></label></div>
+      <small>WhatsApp 用 +60 开头的商务号码。社媒用商家账号名。公开资料不代表同意营销。</small>
       <label>获授权的渠道和依据<input name="channel" required maxlength="72" placeholder="记录授权来源，勿填写私人号码"></label>
       <label class="checked"><input name="authorized" type="checkbox" required>已核对商家、联系许可及这一次的内容</label>
       <button class="yellow">批准本次话术</button><small>仅保存审批，不会对外发送。</small></form>`
@@ -64,7 +69,8 @@ function leadDetail(l){
     ${l.sequence?'<section class="box"><h2>跟进计划</h2><p class="sub">首发后第 3 和第 10 天跟进，各次均需人工审批。若收到回复即暂停，对方拒绝时停止联系。</p>'+l.sequence.followups.map((t,i)=>'<div class="line"><strong>第 '+(i?10:3)+' 天</strong><p>'+h(t)+'</p></div>').join('')+'<p class="line">如有兴趣　'+h(l.sequence.onReply)+'</p></section>':''}
     ${openLead(l)?`${l.approval?`<section class="box opform"><h2>单次已审核 · 未自动发送</h2><p>${h(l.approval.channel)}</p>
       <textarea id="approvedText" readonly rows="4">${h(l.approval.draft)}</textarea>
-      <div class="row"><button data-sales="copyApproved">复制话术</button><button class="primary" data-sales="contact">登记已手动联系</button></div></section>`:review}
+      ${approved?`<p>${routes[approved.route]} · ${h(approved.address)}</p><p class="sub">${['ig','fb'].includes(approved.route)?'先复制话术，再到商家页面粘贴。':'打开后会预填话术。'}请再次核对收件人，亲自发送后才登记。</p><button data-sales="launch" class="yellow">打开 ${routes[approved.route]} ↗</button>`:''}
+      <div class="row"><button data-sales="revoke">撤回重审</button><button data-sales="copyApproved">复制话术</button><button class="primary" data-sales="contact">登记已手动联系</button></div></section>`:review}
       <section class="box opform"><h2>回复与跟进</h2>
       <form id="replyLead" class="row"><input required name="message" maxlength="300" placeholder="填写已收到的客户回复摘要"><button>记录回复</button></form>
       <form id="agendaLead" class="opgrid">
@@ -79,12 +85,18 @@ function salesPage(){
   const all=state.leads||[],due=salesDue(state),lead=all.find(l=>l.id===leadFocus)
   if(lead)return leadDetail(lead)
   if(salesMode==='add')return leadForm()
-  const sets={all:['全部',all],due:['今日及逾期',due],new:['待核实',all.filter(l=>l.stage==='new')],active:['洽谈中',all.filter(l=>openLead(l)&&l.stage!=='new')],done:['已结束',all.filter(l=>!openLead(l))]}
+  const sets={follow:['到期跟进',due.filter(l=>l.round>0)],all:['全部',all],due:['今日及逾期',due],new:['待核实',all.filter(l=>l.stage==='new')],active:['洽谈中',all.filter(l=>openLead(l)&&l.stage!=='new')],done:['已结束',all.filter(l=>!openLead(l))]}
+  const running=state.prospectUntil>=localDay()
   const q=state.searches?.[0]
   const shown=[...sets[leadFilter][1]]
   if(leadFilter!=='due')shown.sort((a,b)=>b.score-a.score)
   return `<div class="row spread"><div>${title('BUSINESS DEVELOPMENT','商务与 CRM','商家初筛、开发话术与跟进 · 马来西亚时间')}</div>
     <div class="row"><input type="file" id="privateLeads" accept=".json" hidden><button data-sales="restore">导入审核稿</button><button data-sales="csv" ${all.length?'':'disabled'}>导出 CSV</button><button data-sales="add" class="yellow">＋ 获取线索</button></div></div>
+    <section class="box"><div class="row spread"><h2>每日获客 · WhatsApp 优先</h2>
+      <button class="yellow" data-sales="${running?'stopDaily':'startDaily'}" ${!running&&!api.configured?'disabled':''}>${running?'暂停自动获客':api.configured?'启用 7 天自动获客':'请先连接 OpenAI'}</button></div>
+      <p>槟城、北海、大山脚轮换 · 餐饮、美容、零售、专业服务 · 每天最多 5 家</p>
+      <p class="sub">${running?'已排程至 '+h(state.prospectUntil):'未启用'} · 马来西亚时间 09:00 后服务器运行时每天搜索一次，OpenAI 另计费。休眠期间不运行。自动生成待审核草稿，不自动发送。</p>
+      <div class="row"><button data-sales="filter" data-filter="new">待核实 ${sets.new[1].length}</button><button data-sales="filter" data-filter="follow">到期跟进 ${sets.follow[1].length}</button></div></section>
     <div class="salesCrew">${salesRoles.map(id=>{
       const r=directory(state).find(a=>a.id===id)
       return `<button data-action="talk" data-id="${id}" ${state.disabled.includes(id)?'disabled':''}><img alt="" src="${picture(r)}"><span>${h(r.name)}${state.disabled.includes(id)?' · 已停用':''}</span></button>`
@@ -123,6 +135,21 @@ $('#desk').addEventListener('click',async e=>{
   const b=e.target.closest('[data-sales]')
   if(!b)return
   const {sales:op,filter,id}=b.dataset
+  if(op==='startDaily'||op==='stopDaily'){
+    const enable=op==='startDaily'
+    if(!enable||confirm('授权从今天起连续 7 个日历日，每天最多 1 次 OpenAI 付费联网搜索？仅发送地区和行业，共享每日 3 次额度，最多 700 输出 token / 次。不会联系商家。'))
+      await act({type:'prospecting',enable,confirm:enable})
+    return
+  }
+  if(op==='revoke')return act({type:'crm',id:leadFocus,op})
+  if(op==='launch'){
+    const a=state.leads.find(l=>l.id===leadFocus)?.approval
+    if(!a?.route)return
+    const {url}=outreach(a.route,a.address,a.draft)
+    if(a.route==='mail')location.href=url
+    else window.open(url,'_blank','noopener,noreferrer')
+    return
+  }
   if(op==='restore'){ $('#privateLeads').click(); return }
   if(op==='csv')return download('Booonana-CRM-'+localDay()+'.csv',leadCsv(state),'text/csv;charset=utf-8')
   if(op==='copyApproved'){
@@ -220,3 +247,31 @@ $('#desk').addEventListener('change',async e=>{
     if(confirm('导入 '+data.rows.length+' 份待审核线索？同名同地区会跳过，不会批准或外发。'))await act({type:'leads',rows:data.rows})
   }catch{toast('请使用 Booonana 的审核稿 JSON 文件。')}
 })
+
+$('#desk').addEventListener('change',e=>{
+  if(e.target.id==='pickRoute')e.target.form.elements.address.value=''
+})
+function remindSales(){
+  const due=salesDue(state).filter(l=>l.round>0)
+  $('#salesTab').textContent=due.length?'商务 · 跟进 '+due.length:'商务'
+  const key='crm-reminder-'+localDay()
+  if(due.length&&!sessionStorage.getItem(key)){
+    toast('有 '+due.length+' 家商户需要跟进，请打开商务 → 到期跟进')
+    sessionStorage.setItem(key,'1')
+  }
+}
+setInterval(async()=>{
+  if(busy||document.hidden)return
+  remindSales()
+  if(offline||!state.prospectUntil||(!$('#desk').hidden&&(page!=='sales'||leadFocus||salesMode!=='list')))return
+  const rev=state.rev
+  try{
+    const r=await fetch('/state',{cache:'no-store'})
+    if(!r.ok)return
+    const next=await r.json()
+    if(busy||state.rev!==rev||next.state.rev===rev||leadFocus||page!=='sales'||salesMode!=='list')return
+    state=next.state
+    api=next.api
+    render()
+  }catch{}
+},60000)

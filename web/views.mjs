@@ -18,6 +18,7 @@ function tools(){
     ${$('meta[name=owner]')?'<button class="block" data-action="logout">退出私人办公室</button>':''}</section>`
 }
 function render(){
+  remindSales()
   clearClipUrl()
   $('#peopleTab').classList.toggle('active',!$('#desk').hidden&&page==='team')
   $('#deskTab').classList.toggle('active',!$('#desk').hidden&&!['team','sales','video'].includes(page))

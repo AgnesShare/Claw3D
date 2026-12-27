@@ -42,7 +42,7 @@ function traceLead(l,at,role,text){
 function makeDraft(l){
   const topic=sectors[l.industry][0]
   if(l.stage==='replied'||l.stage==='meeting')return '您好，'+l.name+' 团队，谢谢回复！我们可以围绕'+topic+'整理一份内容大纲，请问您目前最想解决哪方面的需求？'
-  if(l.round&&l.sequence?.followups[l.round-1])return l.sequence.followups[l.round-1]
+  if(!l.engaged&&l.round&&l.sequence?.followups[l.round-1])return l.sequence.followups[l.round-1]
   if(l.round)return '您好，'+l.name+' 团队，想跟进上次关于'+topic+'的建议。需要我整理一个简短的内容方向给您参考吗？如不方便，我就不再打扰。'
   return '您好，'+l.name+' 团队！我是 Booonana 的团队成员。想和贵店聊聊如何让'+l.area+'的顾客更容易了解'+topic+'。我们可以先提供「'+l.offer+'」的内容思路，有兴趣了解吗？如不需要，请告诉我。'
 }
@@ -70,6 +70,9 @@ export function addLeads(s,rows,at,origin='import'){
     const lead={id:crypto.randomUUID(),name,area,industry,source,note,origin,score,factors,check,offer,
       tier:score>=80?'A':score>=50?'B':'C',round:0,stage:'new',next:localDay(at),history:[]}
     lead.draft=makeDraft(lead)
+    if(origin==='search'&&r.pitch){
+      lead.draft=saleText(r.pitch,550,true)
+    }
     if(origin==='import'&&r.sequence){
       const x=r.sequence
       requireThat(Array.isArray(x.followups)&&x.followups.length===2,'需要两条跟进草稿')
@@ -103,15 +106,27 @@ export function updateLead(s,event,at){
     requireThat(event.authorized===true,'请核对来源、联系许可和本次稿件')
     const draft=saleText(event.draft,550,true),channel=saleText(event.channel,72,true)
     l.draft=draft
-    l.approval={at,channel,draft}
+    const approval={at,channel,draft}
+    if(event.route!==undefined){
+      const {route,address}=outreach(event.route,event.address,draft)
+      approval.route=route
+      approval.address=address
+      l.destination={route,address}
+    }
+    l.approval=approval
     if(l.stage==='new')l.stage='ready'
     traceLead(l,at,'owner','已核实并批准单次手动联系 · '+channel+' · '+draft)
+  }else if(op==='revoke'){
+    delete l.approval
+    traceLead(l,at,'owner','撤回本次话术，等待重新审核')
   }else if(op==='contact'){
     salesReady(s,['sales-exec'])
     requireThat(l.approval&&event.sent===true,'需要先审核并确认你已手动联系')
     traceLead(l,at,'owner','登记已手动联系 · '+l.approval.channel)
+    const conversation=l.engaged||['replied','meeting'].includes(l.stage)
+    if(conversation)l.engaged=true
     l.stage='contacted';l.round++
-    if(l.sequence&&l.round>l.sequence.followups.length){
+    if(l.round>2&&!conversation){
       delete l.approval
       l.stage='closed';l.next=''
       traceLead(l,at,'sales-crm','两次跟进登记完成，停止提醒')
@@ -142,4 +157,25 @@ export function leadCsv(s){
   const quote=v=>{const str=String(v);return '"'+(/^[\s]*[=+@-]/.test(str)?"'":'')+str.replaceAll('"','""')+'"'}
   const rows=(s.leads||[]).map(l=>[l.name,l.area,l.industry,l.source,l.note,l.score,salesStages[l.stage],l.next,l.meeting||'',l.offer])
   return '\ufeff'+[['商家','地区','行业','来源','备注','评分','状态','下次跟进 MYT','预约 MYT','建议方案'],...rows].map(row=>row.map(quote).join(',')).join('\r\n')
+}
+
+export const routes={wa:'WhatsApp',ig:'Instagram',fb:'Messenger',mail:'Email'}
+export function outreach(route,value,draft){
+  requireThat(typeof route==='string'&&Object.hasOwn(routes,route),'请选择渠道')
+  let address=saleText(value,128,true)
+  const text=encodeURIComponent(draft)
+  let url
+  if(route==='wa'){
+    address=address.replace(/[ ()-]/g,'').replace(/^\+/,'').replace(/^0(?=1)/,'60')
+    requireThat(/^[1-9]\d{7,14}$/.test(address),'请填写含国家码的 WhatsApp 商务号码')
+    url='https://wa.me/'+address+'?text='+text
+  }else if(route==='mail'){
+    requireThat(/^[a-z0-9._+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(address),'请填写商家邮箱')
+    url='mailto:'+address+'?subject=Booonana%20Media&body='+text
+  }else{
+    address=address.replace(/^@/,'')
+    requireThat(/^[a-z0-9_][a-z0-9_.]{0,49}$/i.test(address),'请填写商家账号名称，不含网址')
+    url=(route==='ig'?'https://www.instagram.com/':'https://m.me/')+address
+  }
+  return {route,address,url}
 }
