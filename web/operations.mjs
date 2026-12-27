@@ -59,6 +59,13 @@ function leadDetail(l){
   return `<button class="link" data-sales="back">← 返回客户列表</button>
     <div class="row spread"><div>${title('CRM　/　'+l.tier+'　·　'+l.score+' 分',h(l.name),h(l.area)+'　·　'+h(l.industry))}</div>
     <span class="badge pending">${salesStages[l.stage]}${l.next?' · '+l.next:''}</span></div>
+    ${l.checkedContacts?`<section class="box"><h2>公开联系方式 · 待核实</h2>
+    <p class="sub">查询于 ${when(l.checkedContacts)} · 逐项核对出处、门店与联系许可。公开信息不代表同意营销。</p>
+    ${Object.entries(routes).map(([route,label])=>{
+      const c=l.publicContacts?.[route]
+      return `<div class="row line"><strong>${label}</strong>${c?`<span>${h(c.address)}</span><a href="${h(safeSource(c.source))}" target="_blank" rel="noopener noreferrer">核对来源 ↗</a>
+      ${openLead(l)&&!l.approval?`<button data-sales="pickContact" data-id="${route}">填入审核表</button>`:''}`:'<small>未找到可引用资料</small>'}</div>`
+    }).join('')}</section>`:''}
     <section class="box"><h2>商家档案</h2>
     <p>${l.origin==='search'?'来自 OpenAI 公开搜索，请核实':'自行录入'}　${url?`<a target="_blank" rel="noreferrer noopener" href="${h(url)}">${h(l.source)} ↗</a>`:h(l.source)}</p>
     <p>${h(l.note)||'暂无业务备注'}</p>
@@ -102,7 +109,7 @@ function salesPage(){
       return `<button data-action="talk" data-id="${id}" ${state.disabled.includes(id)?'disabled':''}><img alt="" src="${picture(r)}"><span>${h(r.name)}${state.disabled.includes(id)?' · 已停用':''}</span></button>`
     }).join('')}</div>
     <p class="sub">录入名单后自动去重、评分、生成开发草稿和服务建议。打开商家卡片审批或记录回复。所有对外操作由你手动完成。</p>
-    ${q?`<p class="sub">最近一次搜索 · ${when(q.reserved)}　${h(q.area)} / ${h(q.industry)}　${q.status==='calling'?'执行中':q.error?h(q.error):'新增 '+q.added+' 家'}</p>`:''}
+    ${q?`<p class="sub">最近一次搜索 · ${when(q.reserved)}　${h(q.area)} / ${h(q.industry)}　${q.status==='calling'?'执行中':q.error?h(q.error):q.contacts?'新增 '+q.added+' 个待核实联系方式':'新增 '+q.added+' 家'}</p>`:''}
     <div class="categories">${Object.entries(sets).map(([k,[v,ls]])=>`<button data-sales="filter" data-filter="${k}" aria-pressed="${k===leadFilter}">${v}　${ls.length}</button>`).join('')}</div>
     ${shown.length?shown.map(l=>`<button class="job" data-sales="detail" data-id="${l.id}"><span><span class="badge ${l.tier==='A'?'accepted':''}">${l.tier} · ${l.score}</span>　${h(l.name)}<small>${h(l.area)}　·　${h(l.industry)}　·　${salesStages[l.stage]}</small></span><span class="badge ${openLead(l)&&l.next<=localDay()?'pending':''}">${l.next||'查看'} ↗</span></button>`).join(''):
       `<section class="box"><h2>${all.length?'这组暂时没有待办':'从第一条商机开始'}</h2><p>可导入已有商家资料，也可以确认费用后用 OpenAI 搜索公开商家。</p><button class="primary block" data-sales="add">添加商家或批量导入</button></section>`}`
@@ -135,6 +142,18 @@ $('#desk').addEventListener('click',async e=>{
   const b=e.target.closest('[data-sales]')
   if(!b)return
   const {sales:op,filter,id}=b.dataset
+  if(op==='pickContact'){
+    const form=$('#approveLead')
+    const c=state.leads.find(l=>l.id===leadFocus)?.publicContacts?.[id]
+    if(form&&c){
+      form.elements.route.value=id
+      form.elements.address.value=c.address
+      form.elements.channel.value=''
+      form.elements.authorized.checked=false
+      form.elements.address.focus()
+    }
+    return
+  }
   if(op==='startDaily'||op==='stopDaily'){
     const enable=op==='startDaily'
     if(!enable||confirm('授权从今天起连续 7 个日历日，每天最多 1 次 OpenAI 付费联网搜索？仅发送地区和行业，共享每日 3 次额度，最多 700 输出 token / 次。不会联系商家。'))
@@ -249,7 +268,12 @@ $('#desk').addEventListener('change',async e=>{
 })
 
 $('#desk').addEventListener('change',e=>{
-  if(e.target.id==='pickRoute')e.target.form.elements.address.value=''
+  if(e.target.id==='pickRoute'){
+    const fields=e.target.form.elements
+    fields.address.value=''
+    fields.authorized.checked=false
+    fields.channel.value=''
+  }
 })
 function remindSales(){
   const due=salesDue(state).filter(l=>l.round>0)
