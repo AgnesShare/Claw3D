@@ -179,3 +179,26 @@ export function outreach(route,value,draft){
   }
   return {route,address,url}
 }
+
+export const reviewLabels={pending:'待审核',keep:'值得跟进',revise:'需补资料',hold:'暂缓'}
+export function rankedPenang(s){
+  return (s.leads||[]).filter(l=>l.batch==='penang15').map(l=>{
+    const contacts=l.publicContacts||{}
+    const fit=Math.round((l.score||0)*0.35)
+    const channels=Math.min(25,(contacts.wa?.address?10:0)+['mail','ig','fb'].filter(k=>contacts[k]?.address).length*5)
+    const interest=({meeting:40,replied:25})[l.stage]||0
+    return {l,fit,channels,interest,total:openLead(l)?fit+channels+interest:0}
+  }).sort((a,b)=>b.total-a.total||a.l.name.localeCompare(b.l.name))
+}
+export function reviewPenang(s,rows,at){
+  requireThat(Array.isArray(rows)&&rows.length>0&&rows.length<=15,'请选择本批商家')
+  const edits=rows.map(r=>{
+    const l=s.leads?.find(x=>x.id===r.id&&x.batch==='penang15'&&openLead(x))
+    requireThat(l&&typeof r.decision==='string'&&Object.hasOwn(reviewLabels,r.decision),'审核对象或标记无效')
+    return {l,decision:r.decision,note:saleText(r.note,200)}
+  })
+  for(const {l,decision,note} of edits){
+    l.internalReview={decision,note,at}
+    traceLead(l,at,'owner','内部审核 · '+reviewLabels[decision]+(note?' · '+note:''))
+  }
+}

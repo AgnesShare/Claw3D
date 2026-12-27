@@ -56,6 +56,7 @@ async function act(event){
       else toast('新增 '+item.added+' 家商家，已跳过 '+state.lastImport.skipped+' 条重复记录')
       leadFocus='';leadFilter='all';salesMode='list'
     }
+    if(event.type==='reviewPenang')toast('已保存 '+event.rows.length+' 家内部审核意见，未发送')
     if(event.type==='crm')toast('CRM 已更新，系统未对外发送信息')
     if(event.type==='hire'||event.type==='division'){
       activeDepartment=event.type==='hire'?event.department:event.name.trim()

@@ -1,5 +1,5 @@
 import {manageTeam} from './directory.mjs'
-import {addLeads,updateLead,localDay} from './sales.mjs'
+import {addLeads,updateLead,localDay,reviewPenang} from './sales.mjs'
 // The same domain code runs on Node and in the single-file edition.
 import {roles,requireThat} from './profiles.mjs'
 export {roles,expansion,requireThat} from './profiles.mjs'
@@ -191,6 +191,9 @@ export function apply(state,event,at=new Date().toISOString(),apiEnabled=false){
   const {type,id}=event
   let job=['create','import','resume','review'].includes(type)?state.jobs.find(j=>j.id===id):undefined
   switch(type){
+    case 'reviewPenang':
+      reviewPenang(state,event.rows,at)
+      break
     case 'prospecting':
       if(event.enable){
         requireThat(apiEnabled&&event.confirm===true,'请先连接 OpenAI 并确认七天搜索费用')

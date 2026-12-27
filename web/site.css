@@ -73,3 +73,7 @@ input,textarea,select{border:1px solid #cdd1c9;background:white;border-radius:9p
 .editCoach #planStatus:empty{display:none}
 .editCoach button{margin:0}
 #takePlan{margin-top:10px}
+.penangCard{overflow-wrap:anywhere;margin:16px 0}
+.penangCard .opgrid{align-items:start;gap:16px}
+.penangCard p{line-height:1.55;margin:7px 0}
+.reviewSave{position:sticky;bottom:0;background:#fffdf3;border:1px solid #dedccf;border-radius:12px;padding:12px;box-shadow:0 -5px 18px #1835240d}

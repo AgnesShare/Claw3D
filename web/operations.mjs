@@ -91,6 +91,7 @@ function leadDetail(l){
 function salesPage(){
   const all=state.leads||[],due=salesDue(state),lead=all.find(l=>l.id===leadFocus)
   if(lead)return leadDetail(lead)
+  if(salesMode==='penang')return penangBoard()
   if(salesMode==='add')return leadForm()
   const sets={follow:['到期跟进',due.filter(l=>l.round>0)],all:['全部',all],due:['今日及逾期',due],new:['待核实',all.filter(l=>l.stage==='new')],active:['洽谈中',all.filter(l=>openLead(l)&&l.stage!=='new')],done:['已结束',all.filter(l=>!openLead(l))]}
   const running=state.prospectUntil>=localDay()
@@ -98,7 +99,7 @@ function salesPage(){
   const shown=[...sets[leadFilter][1]]
   if(leadFilter!=='due')shown.sort((a,b)=>b.score-a.score)
   return `<div class="row spread"><div>${title('BUSINESS DEVELOPMENT','商务与 CRM','商家初筛、开发话术与跟进 · 马来西亚时间')}</div>
-    <div class="row"><input type="file" id="privateLeads" accept=".json" hidden><button data-sales="restore">导入审核稿</button><button data-sales="csv" ${all.length?'':'disabled'}>导出 CSV</button><button data-sales="add" class="yellow">＋ 获取线索</button></div></div>
+    <div class="row"><input type="file" id="privateLeads" accept=".json" hidden><button class="primary" data-sales="penang">槟城 15 家 · 集中审核</button><button data-sales="restore">导入审核稿</button><button data-sales="csv" ${all.length?'':'disabled'}>导出 CSV</button><button data-sales="add" class="yellow">＋ 获取线索</button></div></div>
     <section class="box"><div class="row spread"><h2>每日获客 · WhatsApp 优先</h2>
       <button class="yellow" data-sales="${running?'stopDaily':'startDaily'}" ${!running&&!api.configured?'disabled':''}>${running?'暂停自动获客':api.configured?'启用 7 天自动获客':'请先连接 OpenAI'}</button></div>
       <p>槟城、北海、大山脚轮换 · 餐饮、美容、零售、专业服务 · 每天最多 5 家</p>
@@ -169,6 +170,7 @@ $('#desk').addEventListener('click',async e=>{
     else window.open(url,'_blank','noopener,noreferrer')
     return
   }
+  if(op==='penang')salesMode='penang'
   if(op==='restore'){ $('#privateLeads').click(); return }
   if(op==='csv')return download('Booonana-CRM-'+localDay()+'.csv',leadCsv(state),'text/csv;charset=utf-8')
   if(op==='copyApproved'){
@@ -299,3 +301,59 @@ setInterval(async()=>{
     render()
   }catch{}
 },60000)
+
+function penangBoard(){
+  const list=rankedPenang(state)
+  const questions={
+    '餐饮':'新客能否从菜单或短视频快速找到入口、价格和订位方式？',
+    '美容':'首次顾客是否能了解护理流程、价格范围及预约方式？',
+    '零售':'热卖产品是否有使用演示、库存咨询和到店指引？',
+    '专业服务':'客户能否找到案例、服务范围及咨询入口？'
+  }
+  const link=(url,text)=>safeSource(url)?`<a href="${h(safeSource(url))}" target="_blank" rel="noopener noreferrer">${h(text)} ↗</a>`:h(text)
+  const count=list.filter(({l})=>openLead(l)&&(!l.internalReview||l.internalReview.decision==='pending')).length
+  return `<button data-sales="back">← 返回商务</button>
+    <h1>槟城商机 · 集中审核</h1>
+    <p>已收录 ${list.length} / 15　·　待审核 ${count}　·　按跟进优先级降序</p>
+    <p class="sub">成交潜力参考分 = 商家匹配度（35）＋ 公开渠道（25）＋ 已回复或预约（40）。公开信息未经核实，分数不代表成交概率。已结束的商机仅供查阅。</p>
+    ${!list.length?'<p class="box">未找到 penang15 批次。请确认这是之前运行 penang15.mjs 的 Codespace。</p>':''}
+    <form id="penangBoard">
+    ${list.map(({l,fit,channels,interest,total},i)=>{
+      const review=l.internalReview
+      const plan=l.sequence
+      return `<section class="box penangCard">
+        <div class="row spread"><h2>${i+1}. ${link(l.source,l.name)}</h2><span class="badge">${total} 分 · ${salesStages[l.stage]}</span></div>
+        <p class="sub">${h(l.area)} · ${h(l.industry)} · ${openLead(l)?'匹配 '+fit+'　渠道 '+channels+'　意向 '+interest:'已停止跟进'}</p>
+        <div class="opgrid">
+          <div><h3>公开联系渠道</h3>${Object.entries({wa:'WhatsApp',ig:'Instagram',fb:'Facebook',mail:'Email'}).map(([k,label])=>{
+            const c=l.publicContacts?.[k]
+            return `<p><strong>${label}</strong>　${c?link(c.source,c.address):l.checkedContacts?'未找到':'未查询'}</p>`
+          }).join('')}</div>
+          <div><h3>营销痛点 · 待核实</h3><p>${h(l.note||'暂无商家备注')}</p><p>${h(questions[l.industry]||l.check)}</p><strong>服务建议</strong>　${h(l.offer)}</div>
+        </div>
+        <div class="line"><h3>WhatsApp 首次开发话术</h3><p>${h(plan?.first||(!l.round&&l.draft)||'暂无首稿')}</p>
+        ${l.draft!==plan?.first&&l.draft?'<p><strong>当前稿</strong>　'+h(l.draft)+'</p>':''}
+        ${[3,10].map((d,n)=>'<p><strong>第 '+d+' 天</strong>　'+h(plan?.followups?.[n]||'暂无跟进稿')+'</p>').join('')}
+        <p class="sub">收到回复后暂停原计划 · ${h(plan?.onReply||'转人工核实')}${l.round&&l.next?' · CRM 下次提醒 '+h(l.next):''}</p></div>
+        ${openLead(l)?`<div class="opgrid" data-review-id="${h(l.id)}">
+          <label>内部判断<select>${Object.entries(reviewLabels).map(([k,label])=>'<option value="'+k+'" '+(review?.decision===k?'selected':'')+'>'+label+'</option>').join('')}</select></label>
+          <label>审核备注<input maxlength="200" value="${h(review?.note||'')}" placeholder="需要补充或调整的内容"></label>
+        </div>`:''}
+        </section>`
+    }).join('')}
+    ${list.some(({l})=>openLead(l))?'<div class="reviewSave row spread"><small>只保存内部判断，不授权发送或改变排程。</small><button class="yellow">保存全部审核意见</button></div>':''}
+    </form>`
+}
+$('#desk').addEventListener('submit',async e=>{
+  if(e.target.id!=='penangBoard')return
+  e.preventDefault()
+  if(busy)return
+  const rows=[]
+  for(const el of e.target.querySelectorAll('[data-review-id]')){
+    const id=el.dataset.reviewId,decision=el.querySelector('select').value,note=el.querySelector('input').value.trim()
+    const old=state.leads.find(l=>l.id===id).internalReview
+    if(decision!==(old?.decision||'pending')||note!==(old?.note||''))rows.push({id,decision,note})
+  }
+  if(!rows.length)return toast('没有修改')
+  await act({type:'reviewPenang',rows})
+})
